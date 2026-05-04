@@ -1,0 +1,46 @@
+============================================================
+主线程消息监控分析报告
+============================================================
+数据文件: ./test_data/test_dump_scenario.jsonl
+记录版本: 1
+生成时间: 2024-05-04 13:20:00
+总记录数: 10
+总快照数: 25
+
+--- 记录类型分布 ---
+  AGGREGATED: 4 条, 累计耗时 0.9s
+  SINGLE: 2 条, 累计耗时 14.0s
+  KEY_MSG: 2 条, 累计耗时 0.6s
+  IDLE: 1 条, 累计耗时 0.2s
+  BARRIER_DETECTED: 1 条, 累计耗时 5.0s
+
+--- 慢消息统计 (>500ms) ---
+  共 3 条
+  SINGLE | CUSTOM | Wall=10.75s CPU=9.80s | 来源=com.example.WebViewManager.initWebView:156
+  BARRIER_DETECTED | ? | Wall=5.00s CPU=0.05s | 来源=未知
+  SINGLE | CUSTOM | Wall=3.28s CPU=3.10s | 来源=com.example.JsonParser.parseLargeJson:23
+
+--- 高 Wall/CPU 比记录 (>3x, 可能等待/被抢占) ---
+  共 1 条
+  Wall=5.00s CPU=0.05s 比值=100.0x
+
+!!! 检测到 Barrier 消息 (20 个快照) !!!
+  Barrier 最长持续: 24.0s
+
+--- 积压峰值 ---
+  最大待调度消息数: 50
+  最大 Block 时长: 24.0s
+
+--- 消息分类耗时 ---
+  CUSTOM: 14.7s
+  SERVICE: 0.5s
+  BROADCAST: 0.2s
+  VSYNC: 0.1s
+  PROVIDER: 0.0s
+  APP_START: 0.0s
+  ACTIVITY: 0.0s
+
+--- 初步结论 ---
+  1. 检测到 Barrier 消息未正确移除，此问题会阻塞所有非 async 消息，需排查 UI 刷新流程中的 barrier 配对情况
+
+============================================================
