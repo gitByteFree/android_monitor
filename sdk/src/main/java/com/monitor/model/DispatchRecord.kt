@@ -8,7 +8,8 @@ data class DispatchRecord(
     val count: Int,
     val timestamp: Long,
     var sourceHint: String? = null,
-    var messages: List<MsgSummary> = emptyList()
+    var messages: List<MsgSummary> = emptyList(),
+    var systemSample: SystemSample? = null
 ) {
     enum class Type {
         /** 多消息聚合 */
@@ -20,7 +21,11 @@ data class DispatchRecord(
         /** IDLE 等待 */
         IDLE,
         /** 检测到 Barrier 消息 */
-        BARRIER_DETECTED
+        BARRIER_DETECTED,
+        /** 锁竞争 */
+        CONTENTION,
+        /** Binder 线程池繁忙 */
+        BINDER_BUSY
     }
 
     data class MsgSummary(

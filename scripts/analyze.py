@@ -143,6 +143,30 @@ def generate_report(dump) -> str:
     for c, w in sorted(cls_wall.items(), key=lambda x: x[1], reverse=True):
         lines.append(f"  {c}: {w / 1000:.1f}s")
 
+    # 系统状态分析（PSS/GC/温控）
+    samples = [r.system_sample for r in dump.records if r.system_sample]
+    if samples:
+        lines.append(f"\n--- 系统状态 ---")
+        latest = samples[-1]
+        lines.append(f"  PSS 内存: {latest.pss_kb / 1024:.0f} MB")
+        lines.append(f"  GC 耗时增量: {latest.gc_time_delta_ms}ms / {latest.gc_count_delta}次")
+        lines.append(f"  温控程度: {latest.thermal_headroom:.2f} (0=正常, 1=严重)")
+        lines.append(f"  进程优先级: {latest.importance}")
+
+        # 找出 PSS 增长的样本
+        pss_values = [s.pss_kb for s in samples]
+        if len(pss_values) >= 2 and pss_values[-1] > pss_values[0] * 1.5:
+            lines.append(f"  ⚠ PSS 增长 >50%: {pss_values[0] / 1024:.0f}MB → {pss_values[-1] / 1024:.0f}MB")
+
+        # GC 异常
+        high_gc = [s for s in samples if s.gc_time_delta_ms > 100]
+        if high_gc:
+            lines.append(f"  ⚠ 检测到 {len(high_gc)} 次 GC 耗时 >100ms")
+
+        # 温控
+        if latest.thermal_headroom > 0.5:
+            lines.append(f"  ⚠ 温控严重，可能触发 CPU 降频")
+
     # 结论和建议
     lines.append(f"\n--- 初步结论 ---")
     issues = []

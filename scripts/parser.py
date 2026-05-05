@@ -14,6 +14,16 @@ class MsgSummary:
 
 
 @dataclass
+class SystemSample:
+    timestamp_ms: int
+    pss_kb: int = 0
+    gc_time_delta_ms: int = 0
+    gc_count_delta: int = 0
+    thermal_headroom: float = float('nan')
+    importance: int = 0
+
+
+@dataclass
 class DispatchRecord:
     record_type: str  # AGGREGATED, SINGLE, KEY_MSG, IDLE, BARRIER_DETECTED
     wall_duration_ms: int
@@ -22,6 +32,7 @@ class DispatchRecord:
     timestamp: int
     source_hint: Optional[str] = None
     messages: List[MsgSummary] = field(default_factory=list)
+    system_sample: Optional[SystemSample] = None
 
 
 @dataclass
@@ -31,6 +42,7 @@ class PendingMsg:
     when: int
     is_async: bool
     is_barrier: bool
+    has_callback: bool = False
 
 
 @dataclass
@@ -40,6 +52,7 @@ class QueueSnapshot:
     barrier_detected: bool
     barrier_duration_ms: int
     first_pending_blocked_ms: int
+    is_polling: bool = True
     pending_messages: List[PendingMsg] = field(default_factory=list)
 
 
@@ -96,6 +109,18 @@ def _parse_record(obj: dict) -> DispatchRecord:
             classification=m.get("classification", "CUSTOM"),
         ))
 
+    system_sample = None
+    ss = obj.get("systemSample")
+    if ss:
+        system_sample = SystemSample(
+            timestamp_ms=ss.get("timestampMs", 0),
+            pss_kb=ss.get("pssKb", 0),
+            gc_time_delta_ms=ss.get("gcTimeDeltaMs", 0),
+            gc_count_delta=ss.get("gcCountDelta", 0),
+            thermal_headroom=ss.get("thermalHeadroom", float('nan')),
+            importance=ss.get("importance", 0),
+        )
+
     return DispatchRecord(
         record_type=obj.get("recordType", "UNKNOWN"),
         wall_duration_ms=obj.get("wallDurationMs", 0),
@@ -104,6 +129,7 @@ def _parse_record(obj: dict) -> DispatchRecord:
         timestamp=obj.get("timestamp", 0),
         source_hint=obj.get("sourceHint"),
         messages=messages,
+        system_sample=system_sample,
     )
 
 
@@ -116,6 +142,7 @@ def _parse_snapshot(obj: dict) -> QueueSnapshot:
             when=pm.get("when", 0),
             is_async=pm.get("isAsync", False),
             is_barrier=pm.get("isBarrier", False),
+            has_callback=pm.get("hasCallback", False),
         ))
 
     return QueueSnapshot(
@@ -124,6 +151,7 @@ def _parse_snapshot(obj: dict) -> QueueSnapshot:
         barrier_detected=obj.get("barrierDetected", False),
         barrier_duration_ms=obj.get("barrierDurationMs", 0),
         first_pending_blocked_ms=obj.get("firstPendingBlockedMs", 0),
+        is_polling=obj.get("isPolling", True),
         pending_messages=pending,
     )
 

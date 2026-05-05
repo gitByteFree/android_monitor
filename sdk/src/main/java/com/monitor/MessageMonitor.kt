@@ -44,6 +44,7 @@ object MessageMonitor {
     private lateinit var aggregator: DataAggregator
     private lateinit var recordWriter: RecordWriter
     private lateinit var ringBuffer: RingBuffer<DispatchRecord>
+    private lateinit var systemMonitor: SystemMonitor
 
     // 队列快照历史（用于分析脚本）
     private val snapshotHistory = mutableListOf<QueueSnapshot>()
@@ -67,6 +68,8 @@ object MessageMonitor {
         recordWriter = RecordWriter(appContext)
         ringBuffer = RingBuffer(ringBufferCapacity)
         aggregator = DataAggregator(ringBuffer, recordWriter)
+        systemMonitor = SystemMonitor(appContext)
+        aggregator.systemMonitor = systemMonitor
         looperHook = LooperHook(aggregator)
         queueSniffer = QueueSniffer()
 
@@ -83,6 +86,7 @@ object MessageMonitor {
         looperHook.install()
         startQueueCheck()
         registerWatchdog()
+        systemMonitor.start()
     }
 
     /** 停止监控。 */
@@ -93,6 +97,7 @@ object MessageMonitor {
         queueCheckRunnable?.let { mainHandler.removeCallbacks(it) }
         aggregator.triggerDump("stop")
         StackSampler.shutdown()
+        systemMonitor.stop()
     }
 
     /** 手动触发数据 dump。 */
@@ -141,7 +146,11 @@ object MessageMonitor {
                         snapshot.timestamp
                     )
                 }
-                aggregator.checkAutoDump(snapshot.pendingCount, snapshot.barrierDetected)
+                aggregator.checkAutoDump(
+                    snapshot.pendingCount,
+                    snapshot.barrierDetected,
+                    synchronized(snapshotHistory) { snapshotHistory.toList() }
+                )
                 mainHandler.postDelayed(this, queueCheckIntervalMs)
             }
         }

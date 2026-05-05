@@ -85,6 +85,16 @@ class RecordWriter(context: Context) {
         put("count", r.count)
         put("timestamp", r.timestamp)
         r.sourceHint?.let { put("sourceHint", it) }
+        r.systemSample?.let { s ->
+            put("systemSample", JSONObject().apply {
+                put("timestampMs", s.timestampMs)
+                put("pssKb", s.pssKb)
+                put("gcTimeDeltaMs", s.gcTimeDeltaMs)
+                put("gcCountDelta", s.gcCountDelta)
+                put("thermalHeadroom", s.thermalHeadroom.toDouble())
+                put("importance", s.importance)
+            })
+        }
 
         if (r.messages.isNotEmpty()) {
             put("messages", JSONArray().apply {
@@ -108,6 +118,7 @@ class RecordWriter(context: Context) {
         put("barrierDetected", snap.barrierDetected)
         put("barrierDurationMs", snap.barrierDurationMs)
         put("firstPendingBlockedMs", snap.firstPendingBlockedMs)
+        put("isPolling", snap.isPolling)
 
         if (snap.pendingMessages.isNotEmpty()) {
             put("pendingMessages", JSONArray().apply {
@@ -118,6 +129,7 @@ class RecordWriter(context: Context) {
                         put("when", pm.when_)
                         put("isAsync", pm.isAsync)
                         put("isBarrier", pm.isBarrier)
+                        put("hasCallback", pm.hasCallback)
                     })
                 }
             })

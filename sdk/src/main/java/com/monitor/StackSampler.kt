@@ -91,6 +91,16 @@ object StackSampler {
         val stack = Looper.getMainLooper().thread.stackTrace
         val sb = StringBuilder()
         sb.append("--- stack sample @ ${SystemClock.uptimeMillis()} ---\n")
+
+        // 检查锁竞争
+        val contention = LockContentionMonitor.sample()
+        if (contention != null) {
+            sb.append("  [CONTENTION] blocked on: ${contention.blockedFrame}\n")
+            if (contention.ownerThreadName != null) {
+                sb.append("  [CONTENTION] lock owner: ${contention.ownerThreadName}\n")
+            }
+        }
+
         for (i in 3 until stack.size.coerceAtMost(30)) {
             sb.append("  at ${stack[i]}\n")
         }

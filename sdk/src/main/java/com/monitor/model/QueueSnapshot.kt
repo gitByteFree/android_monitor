@@ -7,6 +7,7 @@ data class QueueSnapshot(
     val barrierDetected: Boolean,
     val barrierDurationMs: Long,
     val firstPendingBlockedMs: Long,
+    val isPolling: Boolean = true,
     val pendingMessages: List<PendingMsg> = emptyList()
 ) {
     data class PendingMsg(
@@ -14,6 +15,7 @@ data class QueueSnapshot(
         val what: Int,
         val when_: Long,
         val isAsync: Boolean,
-        val isBarrier: Boolean
+        val isBarrier: Boolean,
+        val hasCallback: Boolean = false
     )
 }

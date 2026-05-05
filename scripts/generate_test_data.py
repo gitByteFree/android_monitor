@@ -42,7 +42,7 @@ def make_msg(target, what, callback, wall_ms, classification):
 
 
 def make_record(record_type, wall_ms, cpu_ms, count, timestamp, messages,
-                source_hint=None):
+                source_hint=None, system_sample=None):
     r = {
         "type": "record",
         "recordType": record_type,
@@ -54,11 +54,13 @@ def make_record(record_type, wall_ms, cpu_ms, count, timestamp, messages,
     }
     if source_hint:
         r["sourceHint"] = source_hint
+    if system_sample:
+        r["systemSample"] = system_sample
     return r
 
 
 def make_snapshot(timestamp, pending_count, barrier_detected, barrier_dur_ms,
-                  first_blocked_ms, pending_msgs):
+                  first_blocked_ms, pending_msgs, is_polling=True):
     return {
         "type": "snapshot",
         "timestamp": timestamp,
@@ -66,17 +68,31 @@ def make_snapshot(timestamp, pending_count, barrier_detected, barrier_dur_ms,
         "barrierDetected": barrier_detected,
         "barrierDurationMs": barrier_dur_ms,
         "firstPendingBlockedMs": first_blocked_ms,
+        "isPolling": is_polling,
         "pendingMessages": pending_msgs,
     }
 
 
-def make_pending(target, what, when, is_async=False, is_barrier=False):
+def make_pending(target, what, when, is_async=False, is_barrier=False, has_callback=False):
     return {
         "target": target,
         "what": what,
         "when": when,
         "isAsync": is_async,
         "isBarrier": is_barrier,
+        "hasCallback": has_callback,
+    }
+
+
+def make_system_sample(pss_kb, gc_time_delta_ms=0, gc_count_delta=0,
+                       thermal_headroom=0.0, importance=100):
+    return {
+        "timestampMs": BASE_TIME,
+        "pssKb": pss_kb,
+        "gcTimeDeltaMs": gc_time_delta_ms,
+        "gcCountDelta": gc_count_delta,
+        "thermalHeadroom": thermal_headroom,
+        "importance": importance,
     }
 
 

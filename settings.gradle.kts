@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "anr-message-monitor"
 include(":sdk")
+include(":app")

@@ -1,6 +1,7 @@
 package com.monitor
 
 import com.monitor.model.DispatchRecord
+import com.monitor.model.QueueSnapshot
 
 /**
  * 消息聚合器：实现 4 种聚合策略。
@@ -24,6 +25,9 @@ class DataAggregator(
     private var pendingSource: String? = null
     private var lastDumpTime: Long = 0
 
+    /** 系统状态采集器引用（由 MessageMonitor 注入）。 */
+    var systemMonitor: SystemMonitor? = null
+
     fun setPendingSource(source: String?) { pendingSource = source }
 
     /** 添加一条消息并执行聚合逻辑。 */
@@ -44,6 +48,10 @@ class DataAggregator(
                 }
             )
             resetBatch()
+            // 慢关键消息：trace + 诊断
+            if (wallMs > SLOW_MSG_THRESHOLD_MS) {
+                onSlowMessageDetected(msg.what, wallMs, timestamp.toInt())
+            }
             return
         }
 
@@ -57,6 +65,9 @@ class DataAggregator(
                 }
             )
             resetBatch()
+            if (wallMs > SLOW_MSG_THRESHOLD_MS) {
+                onSlowMessageDetected(msg.what, wallMs, timestamp.toInt())
+            }
             return
         }
 
@@ -92,6 +103,10 @@ class DataAggregator(
             makeRecord(DispatchRecord.Type.BARRIER_DETECTED, barrierDurationMs, 0, pendingCount, timestamp)
                 .apply { messages = emptyList() }
         )
+        TraceIntegration.traceBarrierDuration(barrierDurationMs)
+        TraceIntegration.beginBarrier(timestamp.toInt())
+        TraceIntegration.endBarrier(timestamp.toInt())
+
         // barrier 检测到立即触发 dump（5s 频率限制）
         val now = System.currentTimeMillis()
         if (now - lastDumpTime > 5000) {
@@ -128,27 +143,81 @@ class DataAggregator(
 
     /** 强制将当前 buffer 写入文件。 */
     fun triggerDump(reason: String) {
+        triggerDump(reason, null)
+    }
+
+    fun triggerDump(reason: String, snapshots: List<QueueSnapshot>?) {
         flushBatch()
         resetBatch()
 
         val records = ringBuffer.getAll()
         if (records.isNotEmpty()) {
-            recordWriter.writeRecords(reason, records)
+            // 附带最新系统采样
+            val sample = systemMonitor?.latestSample
+            if (sample != null) {
+                for (r in records) {
+                    if (r.systemSample == null) r.systemSample = sample
+                }
+            }
+            recordWriter.writeRecords(reason, records, snapshots)
         }
     }
 
     /** 检查是否需要自动 dump（如积压超过阈值）。 */
-    fun checkAutoDump(pendingCount: Int, barrierDetected: Boolean) {
+    fun checkAutoDump(
+        pendingCount: Int,
+        barrierDetected: Boolean,
+        snapshots: List<QueueSnapshot>? = null
+    ) {
+        TraceIntegration.traceBacklogCount(pendingCount)
         if (barrierDetected || pendingCount > 50) {
             val now = System.currentTimeMillis()
             if (now - lastDumpTime > 5000) {
-                triggerDump(if (barrierDetected) "barrier" else "backlog_$pendingCount")
+                triggerDump(
+                    if (barrierDetected) "barrier" else "backlog_$pendingCount",
+                    snapshots
+                )
                 lastDumpTime = now
             }
         }
     }
 
+    private fun onSlowMessageDetected(what: Int, wallMs: Long, cookie: Int) {
+        TraceIntegration.beginSlowMessage(what, cookie)
+        TraceIntegration.endSlowMessage(cookie)
+
+        // 锁竞争检测
+        val contention = LockContentionMonitor.sample()
+        if (contention != null) {
+            ringBuffer.add(
+                makeRecord(DispatchRecord.Type.CONTENTION, wallMs, 0, 1, System.currentTimeMillis()).apply {
+                    sourceHint = contention.blockedFrame
+                    messages = listOf(
+                        DispatchRecord.MsgSummary(
+                            target = contention.ownerThreadName,
+                            what = 0,
+                            callback = null,
+                            wallMs = wallMs,
+                            classification = "CONTENTION"
+                        )
+                    )
+                }
+            )
+        }
+
+        // Binder 线程池检测
+        val binderState = BinderMonitor.sample()
+        if (binderState.busyRatio > 0.8f) {
+            ringBuffer.add(
+                makeRecord(DispatchRecord.Type.BINDER_BUSY, wallMs, 0, binderState.totalThreads, System.currentTimeMillis()).apply {
+                    sourceHint = "binder blocked=${binderState.blockedThreads}/${binderState.totalThreads}"
+                }
+            )
+        }
+    }
+
     companion object {
         private const val AGGR_THRESHOLD_MS = 300L
+        private const val SLOW_MSG_THRESHOLD_MS = 500L
     }
 }
